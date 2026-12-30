@@ -2526,17 +2526,19 @@ sub add_tags()
     return;
   }
 
-  $query = "insert into changes (gp_id, col, value, action) values ($id, '$k', '$v', 'addtag')";
+  $query = "insert into changes (gp_id, col, value, action) values (?, ?, ?, 'addtag')";
 
 
   my $sth = $dbh->prepare($query) or do {
     wsyslog("info", "500: add_tags($tag): prepare dbi error " . $DBI::errstr);
     $error_result = 500;
+    return;
   };
 
-  my $res = $sth->execute() or do {
+  my $res = $sth->execute($id, $k, $v) or do {
     wsyslog("info", "500: add_tags($tag): dbi error " . $DBI::errstr);
     $error_result = 500;
+    return;
   };
 
   wsyslog('info', $remote_ip . " added tag ($k:$v) for id:$id");
