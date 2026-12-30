@@ -2311,9 +2311,12 @@ sub approve_edit
   } elsif ($action eq "addtag") {
 
     unless (&tag_exists($gp_id, $col, $value)) {
-      my $query = "insert into tags values (null, $gp_id, '$col', '$value')";
+      my $query = "insert into tags values (null, ?, ?, ?)";
       wsyslog('info', "adding tags " . $query);
-      &db_do($query);
+      $dbh->do($query, undef, $gp_id, $col, $value) or do {
+        wsyslog("info", "500: approve_edit(): dberror:" . $DBI::errstr . " q: $query");
+        $error_result = 500;
+      };
     }
   } elsif ($action eq "edit") {
     my $query = "update guidepost set $col='$value' where id=$gp_id";
