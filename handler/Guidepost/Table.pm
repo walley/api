@@ -2284,6 +2284,21 @@ sub db_do2
 }
 
 ################################################################################
+sub db_do3
+################################################################################
+{
+  my ($query, @params) = @_;
+
+  my $res = $dbh->do($query, undef, @params) or do {
+    wsyslog("info", "500: db_do3(): dberror:" . $DBI::errstr . " q: $query");
+    $error_result = 500;
+    return;
+  };
+
+  return $res;
+}
+
+################################################################################
 sub approve_edit
 ################################################################################
 {
@@ -2313,10 +2328,7 @@ sub approve_edit
     unless (&tag_exists($gp_id, $col, $value)) {
       my $query = "insert into tags values (null, ?, ?, ?)";
       wsyslog('info', "adding tags " . $query);
-      $dbh->do($query, undef, $gp_id, $col, $value) or do {
-        wsyslog("info", "500: approve_edit(): dberror:" . $DBI::errstr . " q: $query");
-        $error_result = 500;
-      };
+      &db_do3($query, $gp_id, $col, $value) or return;
     }
   } elsif ($action eq "edit") {
     my $query = "update guidepost set $col='$value' where id=$gp_id";
