@@ -1799,6 +1799,7 @@ sub gp_line()
    },
    placeholder: 'Vložte tagy ...',
    delimiter:';',
+   forceLowercase: false,
    onChange: function(field, editor, tags) {
    },
 
@@ -2309,8 +2310,7 @@ sub approve_edit
     &delete_id($gp_id);
   } elsif ($action eq "addtag") {
 
-    if (&tag_exists($gp_id, $col, lc $value) or &tag_exists($gp_id, $col, uc $value)) {
-    } else {
+    unless (&tag_exists($gp_id, $col, $value)) {
       my $query = "insert into tags values (null, $gp_id, '$col', '$value')";
       wsyslog('info', "adding tags " . $query);
       &db_do($query);
@@ -2482,15 +2482,17 @@ sub tag_query()
 sub tag_exists()
 ################################################################################
 {
- my ($id, $k, $v) = @_;
-  my $query = "select * from tags where gp_id=$id and k='".$k."' and v='".$v."'";
+  my ($id, $k, $v) = @_;
+  my $query = "select v from tags where gp_id=? and k=?";
 
-  my $res = $dbh->selectall_arrayref($query) or do {
+  my $res = $dbh->selectall_arrayref($query, undef, $id, $k) or do {
     wsyslog("info", "tag_exists  dberror " . $DBI::errstr . " q: $query");
     return 1;
   };
 
-  $count = scalar @{ $res };
+  # SQLite's built-in NOCASE only folds ASCII. Compare in Perl to handle Czech too.
+  my $value = lc($v // '');
+  my $count = grep { lc($_->[0] // '') eq $value } @$res;
 
   wsyslog("info", "tag_exists q: $query c: $count");
   return $count;
@@ -2519,7 +2521,7 @@ sub add_tags()
     return;
   }
 
-  if (&tag_exists($id, $k, lc $v) or &tag_exists($id, $k, uc $v)) {
+  if (&tag_exists($id, $k, $v)) {
     $error_result = 400;
     return;
   }

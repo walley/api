@@ -30,6 +30,14 @@ Notes
 - To add write/modify checks (e.g., `tags`, `project`), set up a disposable test DB and credentials and add assertions that clean up after themselves.
 - If you add more checks, keep them idempotent and document any required test data in this README.
 
+Manual tag case check (#4)
+
+Use a disposable copy of the bundled `guidepost` database on a local instance. Approve any pending edits before reloading and discard the copy afterwards.
+
+1. Open `/table/id/10` and check that the editor shows `ref:PS015`. Delete it and verify the DELETE request ends in `/tags/10/ref:PS015`. Reload to confirm it is gone.
+2. Type `ref:Ab123`, then paste `ref:XY004;ref:Zy005`. After approval, reload and check that all three values retain their original case.
+3. Try adding `ref:ab123` to the same photo. Expect HTTP 400 and only the original `ref:Ab123` after reloading.
+
 Extending the tests
 - The tests are a single Bash script; add new steps (curl + simple validation) or convert to a small test harness (e.g., bats or a short Python script) if you want more structured assertions and reporting.
 
