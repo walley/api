@@ -2284,6 +2284,21 @@ sub db_do2
 }
 
 ################################################################################
+sub db_do3
+################################################################################
+{
+  my ($query, @params) = @_;
+
+  my $res = $dbh->do($query, undef, @params) or do {
+    wsyslog("info", "500: db_do3(): dberror:" . $DBI::errstr . " q: $query");
+    $error_result = 500;
+    return;
+  };
+
+  return $res;
+}
+
+################################################################################
 sub approve_edit
 ################################################################################
 {
@@ -2301,8 +2316,15 @@ sub approve_edit
 
   wsyslog('info', "accepting change id: " . $id);
 
-  $query = "select * from changes where id='$id'";
-  @res = $dbh->selectrow_array($query) or return $DBI::errstr;
+  $query = "select * from changes where id=?";
+  my @res = $dbh->selectrow_array($query, undef, $id);
+  unless (@res) {
+    if ($dbh->err) {
+      wsyslog("info", "approve_edit(): dberror:" . $DBI::errstr . " q: $query");
+      $error_result = 500;
+    }
+    return;
+  }
   my ($xid, $gp_id, $col, $value, $action) = @res;
 
   if ($action eq "remove") {
@@ -2311,22 +2333,31 @@ sub approve_edit
   } elsif ($action eq "addtag") {
 
     unless (&tag_exists($gp_id, $col, $value)) {
-      my $query = "insert into tags values (null, $gp_id, '$col', '$value')";
+      my $query = "insert into tags values (null, ?, ?, ?)";
       wsyslog('info', "adding tags " . $query);
-      &db_do($query);
+      &db_do3($query, $gp_id, $col, $value) or return;
     }
   } elsif ($action eq "edit") {
-    my $query = "update guidepost set $col='$value' where id=$gp_id";
+    unless ($col =~ /\A(?:ref|attribution|note)\z/) {
+      wsyslog("info", "approve_edit(): invalid editable column: $col");
+      $error_result = 400;
+      return;
+    }
+    my $query = "update guidepost set $col=? where id=?";
     wsyslog('info', "updating " . $query);
-    &db_do($query);
+    &db_do3($query, $value, $gp_id) or return;
   } elsif ($action eq "position") {
-    my $query = "update guidepost set lat='$col', lon='$value' where id=$gp_id";
+    my $query = "update guidepost set lat=?, lon=? where id=?";
     wsyslog('info', "moving photo " . $query);
-    &db_do($query);
+    &db_do3($query, $col, $value, $gp_id) or return;
   } elsif ($action eq "deltag") {
-    my $query = "delete from tags where gp_id=$gp_id and k='$col' and v='$value'";
+    my $query = "delete from tags where gp_id=? and k=? and v=?";
     wsyslog('info', "deleting tags " . $query);
-    &db_do($query);
+    &db_do3($query, $gp_id, $col, $value) or return;
+  } else {
+    wsyslog("info", "approve_edit(): invalid action: $action");
+    $error_result = 400;
+    return;
   }
 
   if ($error_result > 300) {
@@ -2334,9 +2365,9 @@ sub approve_edit
     return;
   }
 
-  $query = "delete from changes where id=$id";
+  $query = "delete from changes where id=?";
   wsyslog('info', "removing change request " . $query);
-  &db_do($query);
+  &db_do3($query, $id);
 }
 
 ################################################################################
